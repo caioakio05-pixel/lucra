@@ -2,6 +2,14 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a3d2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LucraDelivery">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <title>LucraDelivery</title>
 <meta name="claude:search" content="Calculadora de preço de venda para delivery. O empreendedor escolhe iFood, 99Food, Keeta ou delivery próprio, informa custo e lucro desejado e vê o preço ideal. Também compara plataformas, salva produtos e mostra um painel de margens. Visual verde e branco, parecido com um painel financeiro.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -47,14 +55,21 @@ nav button.on{color:var(--g);background:var(--soft)}
 .hb{height:8px;border-radius:5px;background:var(--pos);margin-top:4px}
 .ok{background:var(--soft);color:var(--g);border-radius:12px;padding:12px;margin-top:12px;font-size:14px;font-weight:700}
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+#splash{position:fixed;inset:0;z-index:999;background:#0a3d2a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .3s}
+#splash img{width:96px;height:96px;border-radius:22px}
+#splash b{color:#fff;font:800 22px/1 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:-.02em}
+#splash i{width:28px;height:28px;border:3px solid rgba(255,255,255,.25);border-top-color:#3ddc84;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .empty{text-align:center;padding:26px 10px;color:var(--mut)}
 </style>
 </head>
 <body>
+<div id="splash"><img src="icon-192.png" alt=""><b>LucraDelivery</b><i></i></div>
 <main id="v"></main>
 <nav id="nav"></nav>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
+setTimeout(()=>{const sp=document.getElementById("splash");if(sp)sp.remove()},6000);
 const $=s=>document.querySelector(s);
 const BRL=v=>"R$ "+v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const PC=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:2})+"%";
@@ -287,6 +302,7 @@ async function loadProf(){try{const r=await SB.from("profiles").select("*").eq("
 async function loadAdm(){try{const r=await SB.from("profiles").select("*").order("created_at",{ascending:false});if(!r.error)ADM=r.data||[]}catch(e){}}
 async function setUser(s){USER=s?s.user:null;PROF=null;if(USER){await loadProf();if(PROF&&PROF.is_admin)await loadAdm()}render()}
 function render(){
+ const sp=document.getElementById("splash");if(sp){sp.style.opacity=0;setTimeout(()=>sp.remove(),300)}
  if(!SB){$("#nav").innerHTML="";$("#v").innerHTML='<h1>LucraDelivery</h1><div class="err">Não foi possível conectar. Verifique a internet e recarregue a página.</div>';return}
  if(!USER){$("#nav").innerHTML="";$("#v").innerHTML=vAuth();return}
  if(!act(PROF)){$("#nav").innerHTML="";$("#v").innerHTML=vWait();return}
