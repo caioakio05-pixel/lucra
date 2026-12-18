@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <title>LucraDelivery</title>
-<meta name="claude:search" content="Calculadora de preço de venda para delivery. O empreendedor escolhe iFood, 99Food, Keeta ou delivery próprio, informa custo e lucro desejado e vê o preço ideal. Também compara plataformas, salva produtos e mostra um painel de margens. Visual verde e branco, parecido com um painel financeiro.">
+<meta name="claude:search" content="Calculadora de preço de venda para delivery. O empreendedor escolhe iFood, 99Food, Keeta ou delivery próprio, monta a ficha técnica dos ingredientes, informa o lucro desejado e vê o preço ideal. Também simula promoções, calcula o ponto de equilíbrio, compara plataformas, alerta margem baixa e faz backup. Visual verde e branco, parecido com um painel financeiro.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap">
 <style>
@@ -73,7 +73,7 @@ setTimeout(()=>{const sp=document.getElementById("splash");if(sp)sp.remove()},60
 const $=s=>document.querySelector(s);
 const BRL=v=>"R$ "+v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const PC=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:2})+"%";
-const num=s=>{s=String(s==null?"":s).trim();if(!s)return NaN;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return Number(s)};
+const num=s=>{s=String(s==null?"":s).replace(/R\$\s*/gi,"").trim();if(!s)return NaN;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");return Number(s)};
 const nz=v=>(typeof v==="number"&&isFinite(v))?v:0;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmtIn=v=>v==null?"":String(v).replace(".",",");
@@ -147,7 +147,7 @@ function vRes(r){
   const seg=[["Custo do produto",r.cost,"#64748b"],["Custos fixos e outros",r.fixed+r.other,"#d4a017"],["Plataforma",r.comm+r.pay,"#c2410c"],["Impostos",r.imp,"#7c3aed"],["Seu lucro",Math.max(r.lucro,0),"#14a44d"]].filter(x=>x[1]>0);
   const rows=[["Custo do produto",BRL(r.cost)],[`Comissão (${PC(r.cp)})`,BRL(r.comm)],[`Taxa de pagamento (${PC(r.pp)})`,BRL(r.pay)]];
   if(r.tax>0)rows.push([`Impostos (${PC(r.tax)})`,BRL(r.imp)]);
-  if(r.fixed>0)rows.push(["Custos fixos distribuídos",BRL(r.fixed)]);
+  if(r.dv>0)rows.push(["Frete grátis (você paga)",BRL(r.dv)]);if(r.fixed-r.dv>0.004)rows.push(["Custos fixos distribuídos",BRL(r.fixed-r.dv)]);
   if(r.other>0)rows.push(["Outras despesas",BRL(r.other)]);
   const lbl=S.mode==="brl"?["Conservador","Desejado","Maior"]:["Conservador","Desejado","Maior"];
   let h=`<div class="price"><small>PREÇO RECOMENDADO DE VENDA</small><div class="v">${BRL(r.price)}</div></div><div class="card"><h2>Para onde vai o dinheiro</h2>${rows.map(x=>`<div class="row"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("")}<div class="row"><span>Lucro líquido final</span><b class="${r.lucro>=0?"pos":"neg"}">${BRL(r.lucro)}</b></div><div class="row"><span>Margem de lucro</span><b class="${r.lucro>=0?"pos":"neg"}">${PC(r.margin*100)}</b></div>
@@ -200,10 +200,10 @@ function vFees(){
 const TABS=[["calc","Calcular"],["cmp","Comparar"],["dash","Painel"],["prods","Produtos"],["fees","Taxas"]];
 const VIEWS={calc:vCalc,cmp:vCmp,dash:vDash,prods:vProds,fees:vFees};
 function renderApp(){
-  $("#v").innerHTML=banner()+VIEWS[tab]();
+  $("#v").innerHTML=banner()+(tab==="calc"||tab==="dash"?lowAlert():"")+VIEWS[tab]();
   $("#nav").innerHTML=(PROF&&PROF.is_admin?TABS.concat([["adm","Admin"]]):TABS).map(t=>`<button class="${t[0]===tab?"on":""}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join("");
 }
-function go(t){tab=t;render();window.scrollTo(0,0)}
+function go(t){tab=t;S.batch=null;render();window.scrollTo(0,0)}
 
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b)return;const a=b.dataset.act,v=b.dataset.v;
@@ -214,12 +214,12 @@ document.addEventListener("click",e=>{
   else if(a==="calc"){const r=calc(FEES[S.plan],S);S.err=r.err||"";S.res=r.err?null:r;S.saved="";S.saveErr="";render();if(S.res)setTimeout(()=>document.querySelector(".price").scrollIntoView({behavior:"smooth",block:"start"}),30);return}
   else if(a==="save"){
     if(!(S.pname||"").trim()){S.saveErr="Dê um nome ao produto para salvar.";render();return}
-    const r=S.res,p={id:S.editId||Date.now(),name:S.pname.trim(),cat:(S.pcat||"").trim(),plan:S.plan,cost:r.cost,mode:S.mode,desired:num(S.profit),price:r.price,profitReal:r.lucro,margin:r.margin,date:new Date().toISOString().slice(0,10)};
+    const r=S.res,p={id:S.editId||Date.now(),name:S.pname.trim(),cat:(S.pcat||"").trim(),plan:S.plan,cost:r.cost,mode:S.mode,desired:num(S.profit),price:r.price,profitReal:r.lucro,margin:r.margin,date:new Date().toISOString().slice(0,10),ings:S.ings.map(x=>Object.assign({},x)),tax:S.tax,other:S.other,useM:!!S.useM,orders:S.orders};
     const i=PRODS.findIndex(x=>x.id===p.id);if(i>=0)PRODS[i]=p;else PRODS.unshift(p);
     sv("lucra_prods",PRODS);S.saveErr="";S.saved="Produto salvo em Meus produtos.";S.editId=p.id;
   }
-  else if(a==="edit"){const p=PRODS.find(x=>x.id==v);const ap=APPS.find(x=>x.p.includes(p.plan));Object.assign(S,{app:ap.id,plan:p.plan,cost:fmtIn(p.cost),profit:fmtIn(p.desired),mode:p.mode,pname:p.name,pcat:p.cat,editId:p.id,res:null,err:"",saved:"",saveErr:""});go("calc");return}
-  else if(a==="dup"){const p=PRODS.find(x=>x.id==v);PRODS.unshift(Object.assign({},p,{id:Date.now(),name:p.name+" (cópia)"}));sv("lucra_prods",PRODS)}
+  else if(a==="edit"){const p=PRODS.find(x=>x.id==v);const ap=APPS.find(x=>x.p.includes(p.plan));Object.assign(S,{app:ap.id,plan:p.plan,cost:fmtIn(p.cost),profit:fmtIn(p.desired),mode:p.mode,pname:p.name,pcat:p.cat,editId:p.id,res:null,err:"",saved:"",saveErr:"",ings:(p.ings||[]).map(x=>Object.assign({},x)),tax:p.tax||"",other:p.other||"",useM:!!p.useM,orders:p.orders||"",ni:"",nq:"",np:"",ingErr:""});go("calc");return}
+  else if(a==="dup"){const p=PRODS.find(x=>x.id==v);PRODS.unshift(Object.assign({},p,{id:Date.now(),name:p.name+" (cópia)",ings:p.ings?p.ings.map(x=>Object.assign({},x)):undefined}));sv("lucra_prods",PRODS)}
   else if(a==="del"){if(S.del===+v){PRODS=PRODS.filter(x=>x.id!=v);sv("lucra_prods",PRODS);S.del=null}else{S.del=+v}}
   render();
 });
@@ -277,6 +277,279 @@ async function pagar(plan){
  if(!r.ok||!d.url) throw new Error(d.error||"Não foi possível abrir o pagamento.");
  location.href=d.url;
 }
+
+/* ===== FUNCOES V2: ficha tecnica, ponto de equilibrio, promocao, margem, resumo, backup ===== */
+let ING=ld("lucra_ings",{}),FIXED=ld("lucra_fixed",0),CFG=Object.assign({minM:15,round:true,ipo:1,sold:"",lastBk:""},ld("lucra_cfg",{}));
+const UN={g:["kg",.001],kg:["kg",1],ml:["l",.001],l:["l",1],un:["un",1]};
+const BASEU={kg:"kg",l:"litro",un:"unidade"},OKU={kg:"g ou kg",l:"ml ou l",un:"un"};
+const packOf=g=>{const q=g.pq||1,u=g.pu||g.u;return{q,u,pr:g.p*q*UN[u][1]}};
+const mig=a=>(a||[]).map(x=>x.q!=null?x:{n:x.n,q:1,u:"un"});
+function norm(){Object.keys(ING).forEach(k=>{if(typeof ING[k]==="number")ING[k]={p:ING[k],u:"un"}});PRODS.forEach(p=>{if(p.ings)p.ings=mig(p.ings)})}
+norm();
+Object.assign(S,{ings:[],ni:"",nq:"",nu:"g",np:"",npq:"",npu:"g",npg:"",askGx:false,disc:"10",frete:"",cmb:"",cmbx:"",ingErr:"",batch:null});
+const sCfg=()=>sv("lucra_cfg",CFG);
+const VOL={xic:240,cs:15,cc:5},UL={xic:"xícara",cs:"colher de sopa",cc:"colher de chá"};
+const ulab=x=>{const q=num(x.q);if(!UL[x.u])return x.u;return q>1?(x.u==="xic"?"xícaras":x.u==="cs"?"colheres de sopa":"colheres de chá"):UL[x.u]};
+const DENS_RAW="açúcar refinado|180;açúcar cristal|200;açúcar mascavo|170;açúcar demerara|190;açúcar de confeiteiro|120;açúcar|180;sal grosso|250;sal|290;farinha de trigo|120;farinha integral|120;farinha de rosca|110;panko|55;farinha de mandioca|150;farinha de milho|120;fubá|120;flocão|110;farinha de arroz|140;farinha de amêndoas|100;farinha de coco|100;farinha de aveia|100;farinha|120;polvilho doce|120;polvilho azedo|110;polvilho|120;amido de milho|130;maisena|130;tapioca|140;goma de tapioca|140;arroz cozido|160;arroz integral|190;arroz|190;feijão cozido|170;feijão|190;lentilha|190;grão de bico|190;ervilha seca|190;soja|170;quinoa|170;macarrão penne|100;macarrão parafuso|100;macarrão|100;aveia em flocos|80;aveia|80;granola|100;chia|160;linhaça|150;gergelim|140;semente de girassol|140;amendoim|150;castanha de caju|140;castanha do pará|140;castanha|140;nozes|100;amêndoa|140;pistache|130;uva passa|150;coco ralado|80;cacau em pó|90;chocolate em pó|90;achocolatado|120;chocolate granulado|160;gotas de chocolate|170;chocolate picado|160;chocolate ao leite|160;leite em pó|120;leite condensado|300;creme de leite|240;doce de leite|320;requeijão|250;cream cheese|240;catupiry|250;iogurte|245;ricota|200;cottage|220;fermento em pó|190;fermento biológico seco|150;fermento|190;bicarbonato de sódio|220;bicarbonato|220;canela em pó|120;orégano|25;colorau|110;páprica|110;cúrcuma|130;pimenta do reino|110;cominho|110;alho em pó|150;cebola em pó|130;queijo muçarela ralado|100;queijo mussarela ralado|100;queijo parmesão ralado|100;queijo ralado|100;parmesão|100;mussarela|130;muçarela|130;queijo prato|130;queijo coalho|140;queijo minas|140;queijo cheddar|120;cheddar|120;queijo gorgonzola|130;queijo provolone|130;queijo|120;manteiga|220;margarina|220;gordura vegetal|200;banha|210;maionese|220;ketchup|260;catchup|260;mostarda|250;molho de tomate|250;extrato de tomate|280;molho barbecue|280;molho shoyu|280;molho de pimenta|250;geleia|300;mel|340;melado|330;manteiga de amendoim|260;creme de avelã|300;nutella|300;carne moída|230;carne desfiada|150;carne seca|150;frango desfiado|140;peito de frango|150;frango|150;bacon|140;calabresa|140;linguiça|140;presunto|150;peito de peru|150;salsicha|150;atum|160;sardinha|160;camarão|150;milho verde|160;milho|160;ervilha|160;azeitona|150;palmito|150;cogumelo|90;champignon|90;cebola roxa|160;cebola|160;alho|150;tomate|180;pimentão|140;cenoura ralada|110;cenoura|130;batata palha|25;batata|150;mandioca|150;aipim|150;abóbora|140;abobrinha|120;berinjela|100;pepino|130;repolho|70;couve|60;alface|50;rúcula|40;espinafre|40;brócolis|90;couve flor|100;beterraba|130;salsinha|40;cebolinha|40;cheiro verde|40;coentro|40;manjericão|25;hortelã|25;banana|150;maçã|125;morango|150;limão|240;abacaxi|165;manga|165;mamão|140;abacate|150;açaí|240;polpa de fruta|250;farinha de centeio|120;farinha de grão de bico|100;farinha de banana verde|130;farinha de batata|160;farinha láctea|120;farinha de pão|120;sêmola|160;semolina|160;trigo para quibe|160;triguilho|150;cuscuz marroquino|170;couscous|170;cuscuz|150;polenta|160;canjica|170;milho de pipoca|190;milho para pipoca|190;amido de batata|160;fécula de batata|160;feijão preto|190;feijão carioca|190;feijão branco|190;feijão fradinho|180;feijão azuki|200;feijão tropeiro|180;lentilha vermelha|190;ervilha partida|190;grão de bico cozido|160;edamame|150;tremoço|150;macadâmia|135;avelã|135;pecã|100;paçoca|130;pasta de amendoim|260;tahine|260;coco fresco|90;coco em flocos|70;damasco seco|140;tâmara|150;ameixa seca|160;cranberry seco|120;banana passa|150;frutas secas|150;frutas cristalizadas|180;goiabada|300;chocolate branco|160;chocolate meio amargo|160;chocolate amargo|160;cobertura de chocolate|250;brigadeiro|280;beijinho|280;granulado colorido|160;confeito|170;sprinkles|160;gelatina em pó|150;gelatina sem sabor|150;gelatina|150;pó para pudim|150;pudim em pó|150;chantilly em pó|110;chantilly|60;doce de abóbora|300;doce de coco|280;cocada|200;glucose de milho|340;açúcar impalpável|120;açúcar baunilha|180;biscoito triturado|120;bolacha triturada|110;bolacha maisena|110;biscoito maisena|110;biscoito oreo|120;oreo|120;farofa pronta|100;farofa|110;pão ralado|110;pão cubos|60;pão de forma|60;pão francês|70;pão|60;torrada|60;crouton|40;queijo de cabra|220;queijo azul|130;queijo brie|140;brie|140;queijo emmental|120;queijo gruyère|120;queijo suíço|120;queijo estepe|130;queijo lanche|130;queijo reino|110;queijo meia cura|130;queijo curado|120;queijo cremoso|240;queijo ricota|200;mussarela de búfala|150;burrata|230;iogurte grego|245;coalhada|245;nata|230;creme de ricota|240;creme de queijo|240;leite fermentado|250;leite em pó integral|120;leite em pó desnatado|100;ninho|120;carne bovina|150;carne de sol|150;carne de porco|150;carne|150;acém|150;patinho|150;costela desfiada|150;costela|150;charque|150;fraldinha|150;filé mignon|150;alcatra|150;contra filé|150;maminha|150;coxão mole|150;lagarto|150;músculo|150;paio|140;salame|140;mortadela|140;copa|140;lombo|150;pernil desfiado|150;pernil|150;porco|150;torresmo|40;pancetta|140;presunto cozido|150;presunto parma|140;peru defumado|150;frango cozido|150;filé de frango|150;coração de frango|150;fígado|150;peixe desfiado|140;peixe|150;bacalhau desfiado|140;bacalhau|140;salmão|150;tilápia|150;lula|130;polvo|140;mexilhão|150;ovo cozido|160;clara de ovo|240;gema de ovo|240;ovo batido|240;acelga|40;agrião|30;almeirão|40;aspargo|135;broto de feijão|100;chuchu|130;couve de bruxelas|90;vagem|100;quiabo|100;inhame|150;batata doce|150;batata baroa|150;mandioquinha|150;cará|150;nabo|130;rabanete|115;salsão|100;aipo|100;alho poró|90;shimeji|70;shiitake|75;tomate seco|110;tomate cereja|150;pimenta dedo de moça|100;pimenta malagueta|100;jalapeño|100;pimentão assado|140;pimentão em conserva|160;picles|140;pepino em conserva|140;cebola em conserva|150;cebola caramelizada|250;cebola frita|40;azeitona preta|150;azeitona verde|150;alcaparra|150;pasta de alho|240;alho frito|60;gengibre ralado|100;gengibre|100;laranja|190;tangerina|195;mexerica|195;uva|150;melancia|150;melão|160;pêssego|150;pera|165;kiwi|175;goiaba|165;polpa de maracujá|240;maracujá|240;mirtilo|150;framboesa|125;amora|145;cereja|155;ameixa|165;figo|150;caqui|160;acerola|150;pitaya|160;polpa de açaí|240;polpa de graviola|250;polpa de cupuaçu|250;açafrão da terra|130;açafrão|130;noz moscada|110;cravo da índia|100;cravo|100;tomilho|30;alecrim|40;sálvia|25;manjerona|25;endro|20;estragão|20;salsa desidratada|20;ervas finas|30;pimenta calabresa|95;pimenta caiena|100;gengibre em pó|100;coentro em pó|100;curry|100;garam masala|100;lemon pepper|130;glutamato|230;ajinomoto|230;caldo em pó|190;caldo de carne|190;caldo de galinha|190;molho branco|260;molho de queijo|260;molho pesto|230;pesto|230;molho de alho|240;molho rosé|250;molho bolonhesa|240;molho tártaro|230;molho de mostarda e mel|260;molho picante|250;sriracha|280;molho agridoce|300;molho teriyaki|280;molho de ostra|280;pasta de curry|260;homus|250;guacamole|240;pasta de azeitona|240;patê|240;patê de atum|240;creme de milho|250;creme de espinafre|250;purê de batata|240;purê de mandioca|240;café em pó|90;café solúvel|60;café|90";
+const nrm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(Boolean).map(w=>w.length>3&&/(oes|aes)$/.test(w)?w.slice(0,-3)+"ao":w.length>3&&w.endsWith("s")?w.slice(0,-1):w).join(" ");
+const DENS=DENS_RAW.split(";").map(x=>{const a=x.split("|");return{k:" "+nrm(a[0])+" ",v:+a[1]}}).sort((a,b)=>b.k.length-a.k.length);
+const gxOf=(n,g)=>{if(g&&g.gx>0)return g.gx;const k=" "+nrm(n)+" ";for(const d of DENS)if(k.includes(d.k))return d.v;return 0};
+const lineCost=x=>{const g=ING[x.n];if(!g)return 0;const q=nz(num(x.q));
+  if(VOL[x.u]){const ml=q*VOL[x.u];if(g.u==="l")return nz(g.p)*ml/1000;if(g.u==="kg"){const gx=gxOf(x.n,g);return gx>0?nz(g.p)*ml*gx/240/1000:0}return 0}
+  const u=UN[x.u];return(u&&g.u===u[0])?nz(g.p)*q*u[1]:0};
+const costOf=o=>(o.ings&&o.ings.length)?o.ings.reduce((a,x)=>a+lineCost(x),0):num(o.cost);
+const minM=()=>nz(num(CFG.minM))/100;
+const comercial=raw=>{raw=Math.ceil(raw*100-1e-7)/100;let c=Math.floor(raw)+0.9;if(c<raw-1e-9)c+=1;return Math.round(c*100)/100};
+
+function calc(f,o){
+  const cost=costOf(o),pv=num(o.profit),tax=o.tax===""||o.tax==null?0:num(o.tax),other=o.other===""||o.other==null?0:num(o.other);
+  if(!(cost>0))return{err:"Informe o custo total do produto ou monte a ficha técnica com os ingredientes."};
+  if(isNaN(pv)||pv<0)return{err:o.mode==="brl"?"Informe o lucro desejado em reais (pode ser zero).":"Informe a margem desejada em %."};
+  if(isNaN(tax)||tax<0||isNaN(other)||other<0)return{err:"Impostos e outras despesas não podem ser negativos."};
+  let ord=0;if(o.useM){ord=num(o.orders);if(!(ord>0))return{err:"Informe quantos pedidos você espera por mês."}}
+  if(!ok(f))return{err:"Preencha comissão e taxa de pagamento desta modalidade para calcular."};
+  const cp=nz(f.comm),pp=nz(f.pay),pct=(cp+pp+tax)/100;
+  const mshare=o.useM?nz(f.month)/ord:0;
+  const fixed=nz(f.fixed)+nz(f.deliv)+mshare;
+  const m=o.mode==="pct"?pv/100:0;
+  const den=1-pct-m;
+  if(den<=0.005)return{err:"As taxas e a margem somam quase 100% do preço. Reduza a margem ou revise as taxas."};
+  const raw=o.mode==="brl"?(cost+fixed+other+pv)/den:(cost+fixed+other)/den;
+  const exact=Math.ceil(raw*100-1e-7)/100;
+  const price=CFG.round?comercial(raw):exact;
+  const comm=price*cp/100,pay=price*pp/100,imp=price*tax/100;
+  const lucro=price-cost-fixed-other-comm-pay-imp;
+  return{price,exact,comm,pay,imp,cost,fixed,other,lucro,margin:lucro/price,cp,pp,tax,mshare,f,fx:nz(f.fixed),dv:nz(f.deliv)};
+}
+
+/* ---------- Calculadora com ficha tecnica ---------- */
+function vCalc(){
+  const app=APPS.find(a=>a.id===S.app),f=FEES[S.plan],hasI=S.ings.length>0,tot=S.ings.reduce((a,x)=>a+lineCost(x),0);
+  let h=`<h1>Quanto cobrar pelo seu produto?</h1><p class="mut">Escolha onde você vende, informe custo e lucro. A gente calcula o preço.</p><div class="card"><label style="margin-top:0">Em qual aplicativo você vende?</label><div class="chips">${APPS.map(a=>`<button class="chip ${a.id===S.app?"on":""}" data-act="app" data-v="${a.id}">${a.l}</button>`).join("")}</div>`;
+  if(app.p.length>1)h+=`<label>Modalidade</label><div class="chips">${app.p.map(p=>`<button class="chip ${p===S.plan?"on":""}" data-act="plan" data-v="${p}">${DEF[p].s}</button>`).join("")}</div>`;
+  if(!ok(f)||S.app==="keeta"||S.app==="outro")h+=`<p class="mut" style="margin-top:12px">${f.note}</p>${feeEd(S.plan)}`;
+  h+=`<label>Ficha técnica (opcional)</label><p class="mut" style="margin:0 0 6px">Adicione os ingredientes com a quantidade usada. O custo é calculado sozinho.</p>`;
+  if(hasI)h+=S.ings.map((x,i)=>`<div class="row"><span>${esc(x.n)} <span class="mut">${fmtIn(x.q)} ${ulab(x)}</span></span><span><b>${BRL(lineCost(x))}</b> <button class="sm red" data-x="delIng" data-v="${i}" aria-label="Remover">×</button></span></div>`).join("");
+  h+=`<input type="text" list="ingl" placeholder="Ingrediente (ex.: Carne)" data-s="ni" value="${esc(S.ni)}" style="margin-top:6px"><datalist id="ingl">${Object.keys(ING).map(n=>`<option value="${esc(n)}" label="${BRL(packOf(ING[n]).pr)} por ${packOf(ING[n]).q} ${packOf(ING[n]).u}">`).join("")}</datalist>
+  <div class="grid2" style="margin-top:8px"><input type="text" inputmode="decimal" placeholder="Quantidade usada" data-s="nq" value="${esc(S.nq)}"><select data-s="nu">${[["g","g"],["kg","kg"],["ml","ml"],["l","l"],["un","un"],["xic","xícara"],["cs","colher de sopa"],["cc","colher de chá"]].map(([u,l])=>`<option value="${u}" ${S.nu===u?"selected":""}>${l}</option>`).join("")}</select></div>
+  <p class="mut" style="margin:10px 0 4px;font-size:13px">Ingrediente novo? Informe o preço pago e o peso da embalagem. Se ele já está cadastrado, deixe em branco.</p>
+  <input type="text" inputmode="decimal" placeholder="Preço pago (R$)" data-s="np" value="${esc(S.np)}">
+  <div class="grid2" style="margin-top:8px"><input type="text" inputmode="decimal" placeholder="Peso da embalagem" data-s="npq" value="${esc(S.npq)}"><select data-s="npu">${["g","kg","ml","l","un"].map(u=>`<option value="${u}" ${S.npu===u?"selected":""}>${u}</option>`).join("")}</select></div>
+  <p class="mut" style="margin:6px 0 0;font-size:13px">Exemplo: R$ 8,00 por uma embalagem de 200 g. Sem o peso, vale 1 da unidade escolhida.</p>
+  ${S.ingErr?`<div class="err">${S.ingErr}</div>`:""}${S.askGx?`<input type="text" inputmode="decimal" placeholder="Peso de 1 ${UL[S.nu]} em gramas (g)" data-s="npg" value="${esc(S.npg)}" style="margin-top:8px">`:""}
+  <button class="btn sec" data-x="addIng">+ Adicionar ingrediente</button>`;
+  if(!hasI)h+=`<label>Custo total do produto (R$)</label><input type="text" inputmode="decimal" placeholder="Ex.: 10,00" data-s="cost" value="${esc(S.cost)}"><p class="mut" style="margin:4px 0 0">Ingredientes, embalagem e adicionais. Ou monte a ficha técnica acima.</p>`;
+  else h+=`<p class="mut" style="margin-top:8px">Custo calculado pela ficha técnica: <b>${BRL(tot)}</b>. Inclua a embalagem como um ingrediente.</p>`;
+  {const dv=nz(f.deliv);
+  h+=`<label>Você paga o frete do cliente? (frete grátis)</label><div class="chips"><button class="chip ${dv>0?"":"on"}" data-x="fgset" data-v="0">Não</button><button class="chip ${dv>0?"on":""}" data-x="fgset" data-v="${dv>0?dv:6}">Sim, a loja paga</button></div>`;
+  if(dv>0)h+=`<div class="grid2" style="margin-top:8px"><div><input type="text" inputmode="decimal" data-fk="${S.plan}" data-ff="deliv" value="${fmtIn(dv)}" aria-label="Quanto a loja paga de frete por pedido (R$)"></div><div class="chips" style="align-items:center">${[5,6,7].map(v=>`<button class="chip ${dv===v?"on":""}" data-x="fgset" data-v="${v}">R$ ${v}</button>`).join("")}</div></div><p class="mut" style="margin:6px 0 0;font-size:13px">Valor que você paga por pedido para entregar. Muitas lojas bancam entre R$ 5 e R$ 7. Confira o valor real na sua fatura. Esse custo entra no preço de cada produto.</p>`;}
+  h+=`<label>Lucro desejado por unidade</label><div class="chips" style="margin-bottom:8px"><button class="chip ${S.mode==="brl"?"on":""}" data-act="mode" data-v="brl">Em reais</button><button class="chip ${S.mode==="pct"?"on":""}" data-act="mode" data-v="pct">Em % do preço</button></div>
+  <input type="text" inputmode="decimal" placeholder="${S.mode==="brl"?"Ex.: 10,00":"Ex.: 30"}" data-s="profit" value="${esc(S.profit)}">
+  <details><summary>Mais custos (opcional)</summary>
+  <div class="fee"><div><label>Impostos (% do preço)</label><input type="text" inputmode="decimal" data-s="tax" value="${esc(S.tax)}"></div><div><label>Outras despesas (R$ por pedido)</label><input type="text" inputmode="decimal" data-s="other" value="${esc(S.other)}"></div></div>
+  <label style="display:flex;gap:10px;align-items:center;font-weight:600"><input type="checkbox" data-c="useM" ${S.useM?"checked":""}> Ratear a mensalidade da plataforma (${BRL(nz(f.month))})</label>
+  ${S.useM?`<label>Pedidos estimados por mês</label><input type="text" inputmode="numeric" data-s="orders" value="${esc(S.orders)}">`:""}
+  <label style="display:flex;gap:10px;align-items:center;font-weight:600"><input type="checkbox" data-cfg="round" ${CFG.round?"checked":""}> Arredondar o preço para terminar em ,90</label></details>
+  ${S.err?`<div class="err">${S.err}</div>`:""}
+  <button class="btn" data-act="calc">CALCULAR PREÇO DE VENDA</button></div>`;
+  if(S.res)h+=vRes(S.res);
+  return h;
+}
+
+/* ---------- Simulador de promocao ---------- */
+function promoSc(r){
+  const d=Math.min(Math.max(nz(num(S.disc)),0),99)/100,fr=Math.max(nz(num(S.frete)),0),cp=nz(num(S.cmb)),cx=nz(num(S.cmbx));
+  const fee=(r.cp+r.pp+r.tax)/100,L=(pr,ex)=>pr-r.cost-r.fixed-r.other-pr*fee-ex,out=[];
+  if(d>0){const pr=r.price*(1-d);out.push({t:"Cupom de "+PC(d*100),pr,l:L(pr,0)})}
+  if(fr>0)out.push({t:"Frete grátis ("+BRL(fr)+")",pr:r.price,l:L(r.price,fr)});
+  if(cp>0)out.push({t:"Combo",pr:cp,l:L(cp,cx)});
+  return out;
+}
+function vRes(r){
+  const sg=suggest(r.f,S),lbl=["Conservador","Desejado","Maior"];
+  const seg=[["Custo do produto",r.cost,"#64748b"],["Custos fixos e outros",r.fixed+r.other,"#d4a017"],["Plataforma",r.comm+r.pay,"#c2410c"],["Impostos",r.imp,"#7c3aed"],["Seu lucro",Math.max(r.lucro,0),"#14a44d"]].filter(x=>x[1]>0);
+  const rows=[["Custo do produto",BRL(r.cost)],[`Comissão (${PC(r.cp)})`,BRL(r.comm)],[`Taxa de pagamento (${PC(r.pp)})`,BRL(r.pay)]];
+  if(r.tax>0)rows.push([`Impostos (${PC(r.tax)})`,BRL(r.imp)]);
+  if(r.dv>0)rows.push(["Frete grátis (você paga)",BRL(r.dv)]);if(r.fixed-r.dv>0.004)rows.push(["Custos fixos distribuídos",BRL(r.fixed-r.dv)]);
+  if(r.other>0)rows.push(["Outras despesas",BRL(r.other)]);
+  const sc=promoSc(r),base=r.cost+r.fixed+r.other,fee=(r.cp+r.pp+r.tax)/100,maxD=Math.max(0,1-base/(r.price*(1-fee)));
+  const promo=sc.map(x=>{const q=r.lucro-x.l;return`<div class="row" style="align-items:flex-start"><span>${x.t}<br><span class="mut" style="font-size:12px">cliente paga ${BRL(x.pr)}</span></span><span style="text-align:right"><b class="${x.l>=0?"pos":"neg"}">${BRL(x.l)}</b><br><span class="mut" style="font-size:12px">${x.l<0?"prejuízo":"lucro cai "+BRL(q)+" ("+PC(q/Math.max(r.lucro,.01)*100)+")"}</span></span></div>`}).join("");
+  const rd=r.price-r.exact>0.004?`<p class="mut" style="font-size:13px">Cálculo exato: ${BRL(r.exact)}. Arredondado para ${BRL(r.price)} (lucro ${BRL(r.price-r.exact)} maior).</p>`:"";
+  return(r.margin<minM()?`<div class="err">Margem de ${PC(r.margin*100)}, abaixo da sua margem mínima de ${PC(minM()*100)}. Revise o lucro desejado ou as taxas. Você muda a margem mínima no Painel.</div>`:"")
+  +`<div class="price"><small>PREÇO RECOMENDADO DE VENDA</small><div class="v">${BRL(r.price)}</div></div>
+  <div class="card"><h2>Para onde vai o dinheiro</h2>${rows.map(x=>`<div class="row"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("")}<div class="row"><span>Lucro líquido final</span><b class="${r.lucro>=0?"pos":"neg"}">${BRL(r.lucro)}</b></div><div class="row"><span>Margem de lucro</span><b class="${r.lucro>=0?"pos":"neg"}">${PC(r.margin*100)}</b></div>${rd}
+  <div class="bar">${seg.map(s=>`<span style="width:${s[1]/r.price*100}%;background:${s[2]}"></span>`).join("")}</div><div class="leg">${seg.map(s=>`<span><i style="background:${s[2]}"></i>${s[0]} ${PC(s[1]/r.price*100)}</span>`).join("")}</div></div>
+  <div class="card"><h2>Simular promoção</h2><p class="mut" style="margin:0 0 6px">Veja quanto o lucro cai antes de criar a promoção.</p>
+  <div class="grid2"><div><label style="margin-top:0">Cupom (%)</label><input type="text" inputmode="decimal" data-p="disc" value="${esc(S.disc)}"></div><div><label style="margin-top:0">Frete extra só na promoção (R$)</label><input type="text" inputmode="decimal" data-p="frete" value="${esc(S.frete)}"></div><div><label>Preço do combo (R$)</label><input type="text" inputmode="decimal" data-p="cmb" value="${esc(S.cmb)}"></div><div><label>Custo dos itens extras (R$)</label><input type="text" inputmode="decimal" data-p="cmbx" value="${esc(S.cmbx)}"></div></div>
+  ${promo}<p class="mut" style="margin:10px 0 0;font-size:13px">Desconto máximo sem ter prejuízo: <b>${PC(maxD*100)}</b>. A estimativa aplica as taxas da plataforma sobre o valor pago pelo cliente.</p></div>
+  <div class="card"><h2>Outras opções de lucro</h2><div class="sug">${sg.map((x,i)=>`<div class="${i===1?"me":""}">${lbl[i]}<b>${x.err?"—":BRL(x.price)}</b>${x.err?"":"lucro "+BRL(x.lucro)}</div>`).join("")}</div></div>
+  <div class="card"><h2>Taxas consideradas</h2><p class="mut">${DEF[S.plan].n}: comissão ${PC(r.cp)}, pagamento ${PC(r.pp)}${r.fx>0?`, taxa fixa ${BRL(r.fx)}`:""}${r.dv>0?`, entrega ${BRL(r.dv)}`:""}${r.mshare>0?`, mensalidade rateada ${BRL(r.mshare)}`:""}. São referências e podem variar por contrato, região e promoção. Atualizadas em ${dt(FDATE)}.</p>
+  <label>Nome do produto</label><input type="text" data-s="pname" value="${esc(S.pname||"")}" placeholder="Ex.: X-Burger">
+  <label>Categoria</label><input type="text" data-s="pcat" value="${esc(S.pcat||"")}" placeholder="Ex.: Lanches">
+  ${S.saveErr?`<div class="err">${S.saveErr}</div>`:""}<button class="btn sec" data-act="save">${S.editId?"Atualizar produto":"Salvar produto"}</button>${S.saved?`<p class="pos" style="margin:10px 0 0;font-weight:700">${S.saved}</p>`:""}</div>`;
+}
+
+/* ---------- Ponto de equilibrio e resumo ---------- */
+function eqInfo(){
+  const n=PRODS.length,avg=n?PRODS.reduce((a,p)=>a+p.profitReal,0)/n:0,ipo=nz(num(CFG.ipo))||1,lpp=avg*ipo;
+  const eq=(FIXED>0&&lpp>0)?Math.ceil(FIXED/lpp):null,sold=nz(num(CFG.sold));
+  return{n,avg,ipo,lpp,eq,perDay:eq?Math.ceil(eq/30):null,sold,res:sold>0?sold*lpp-FIXED:null};
+}
+function pontoEq(){
+  const q=eqInfo();
+  let h=`<div class="card"><h2>Ponto de equilíbrio</h2><p class="mut" style="margin:0 0 8px">Quantos pedidos por mês você precisa vender para pagar as contas fixas.</p>
+  <label style="margin-top:0">Custos fixos por mês (R$)</label><input type="text" inputmode="decimal" data-p="fixed" value="${FIXED>0?fmtIn(FIXED):""}"><p class="mut" style="margin:4px 0 0;font-size:13px">Aluguel, funcionário, luz, internet, mensalidade das plataformas e outras contas.</p>
+  <div class="grid2"><div><label>Produtos por pedido</label><input type="text" inputmode="decimal" data-p="ipo" value="${esc(CFG.ipo)}"></div><div><label>Pedidos que vende hoje</label><input type="text" inputmode="numeric" data-p="sold" value="${esc(CFG.sold)}" placeholder="Opcional"></div></div>`;
+  if(q.eq!==null){
+    h+=`<div class="row" style="margin-top:10px"><span>Lucro médio por pedido</span><b>${BRL(q.lpp)}</b></div><div class="row"><span>Pedidos por mês para empatar</span><b class="pos">${q.eq}</b></div><div class="row"><span>Pedidos por dia (30 dias)</span><b>${q.perDay}</b></div>`;
+    if(q.res!==null)h+=`<div class="row"><span>Resultado estimado do mês</span><b class="${q.res>=0?"pos":"neg"}">${BRL(q.res)}</b></div><p class="mut" style="margin:8px 0 0">${q.res>=0?"Você vende "+(q.sold-q.eq)+" pedidos acima do ponto de equilíbrio.":"Faltam "+(q.eq-q.sold)+" pedidos para empatar."}</p>`;
+    else h+=`<p class="mut" style="margin:8px 0 0">A partir do pedido ${q.eq+1} do mês, o que entra é lucro.</p>`;
+  }else h+=`<p class="mut" style="margin:10px 0 0">${PRODS.length?"Preencha os custos fixos para ver quantos pedidos você precisa.":"Salve produtos para calcular o lucro médio por pedido."}</p>`;
+  return h+`</div>`;
+}
+function resumoTexto(){
+  const q=eqInfo();if(!q.n)return"Ainda não tenho produtos cadastrados no LucraDelivery.";
+  const mes=new Date().toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const avgM=PRODS.reduce((a,p)=>a+p.margin,0)/q.n,top=[...PRODS].sort((a,b)=>b.profitReal-a.profitReal).slice(0,3),low=lowP();
+  let t=`*Resumo de ${mes} - LucraDelivery*\n\nProdutos cadastrados: ${q.n}\nLucro médio por produto: ${BRL(q.avg)}\nMargem média: ${PC(avgM*100)}\n\n*Produtos que mais dão lucro:*\n`+top.map((p,i)=>`${i+1}. ${p.name}: ${BRL(p.profitReal)}`).join("\n")+"\n";
+  if(low.length)t+=`\n*Abaixo da margem mínima de ${PC(minM()*100)}:*\n`+low.map(p=>`- ${p.name}: ${PC(p.margin*100)}`).join("\n")+"\n";
+  if(q.eq){t+=`\nCustos fixos: ${BRL(FIXED)}\nPedidos para empatar: ${q.eq} por mês (cerca de ${q.perDay} por dia)`;if(q.res!==null)t+=`\nPedidos vendidos no mês: ${q.sold}\nResultado estimado: ${BRL(q.res)}`}
+  return t.trim();
+}
+
+/* ---------- Alerta de margem ---------- */
+const lowP=()=>PRODS.filter(p=>p.margin<minM());
+function lowAlert(){
+  const l=lowP();if(!l.length)return"";
+  return`<div class="err"><b>${l.length} ${l.length===1?"produto está":"produtos estão"} abaixo da sua margem mínima de ${PC(minM()*100)}</b><br>${l.slice(0,3).map(p=>esc(p.name)).join(", ")}${l.length>3?" e mais "+(l.length-3):""}<br><button class="sm" style="margin-top:8px" data-act="tab" data-v="prods">Ver produtos</button></div>`;
+}
+
+function vDash(){
+  let h=`<h1>Painel</h1>`+pontoEq()+`<div class="card"><h2>Alerta de margem</h2><label style="margin-top:0">Margem mínima de lucro (%)</label><input type="text" inputmode="decimal" data-p="minM" value="${esc(CFG.minM)}"><p class="mut" style="margin:6px 0 0;font-size:13px">Você recebe um aviso quando um produto fica abaixo desse valor.</p></div>`;
+  if(!PRODS.length)return h+`<div class="empty card">Salve produtos na calculadora para ver seus indicadores aqui.</div>`;
+  const n=PRODS.length,avgP=PRODS.reduce((a,p)=>a+p.profitReal,0)/n,avgM=PRODS.reduce((a,p)=>a+p.margin,0)/n;
+  const top=[...PRODS].sort((a,b)=>b.profitReal-a.profitReal).slice(0,3),low=lowP().sort((a,b)=>a.margin-b.margin).slice(0,5);
+  const by={};PRODS.forEach(p=>{(by[p.plan]=by[p.plan]||[]).push(p.margin)});
+  const mx=Math.max(...Object.values(by).map(a=>a.reduce((x,y)=>x+y,0)/a.length),.01);
+  const ph=PROF&&PROF.phone?"55"+PROF.phone:"";
+  return h+`<div class="grid2"><div class="card" style="margin:6px 0"><p class="mut" style="margin:0">Produtos</p><h1 style="margin:0">${n}</h1></div><div class="card" style="margin:6px 0"><p class="mut" style="margin:0">Lucro médio</p><h1 style="margin:0">${BRL(avgP)}</h1></div></div><div class="card"><p class="mut" style="margin:0">Margem média</p><h1 style="margin:0" class="${avgM>=minM()?"pos":"neg"}">${PC(avgM*100)}</h1></div>
+  <div class="card"><h2>Mais lucrativos</h2>${top.map(p=>`<div class="row"><span>${esc(p.name)}</span><b class="pos">${BRL(p.profitReal)}</b></div>`).join("")}</div>
+  <div class="card"><h2>Margem baixa (abaixo de ${PC(minM()*100)})</h2>${low.length?low.map(p=>`<div class="row"><span>${esc(p.name)}</span><b class="neg">${PC(p.margin*100)}</b></div>`).join(""):'<p class="mut" style="margin:0">Nenhum produto com margem baixa.</p>'}</div>
+  <div class="card"><h2>Margem média por plataforma</h2>${Object.keys(by).map(k=>{const m=by[k].reduce((x,y)=>x+y,0)/by[k].length;return`<div style="margin:10px 0"><div class="row" style="border:0;padding:0"><span>${DEF[k]?DEF[k].n:k}</span><b>${PC(m*100)}</b></div><div class="hb" style="width:${Math.max(m,0)/mx*100}%"></div></div>`}).join("")}</div>
+  <div class="card"><h2>Resumo do mês no WhatsApp</h2><p class="mut" style="margin:0 0 10px">Texto pronto com produtos, lucro médio e os que mais dão lucro. ${ph?"Abre a conversa com o seu próprio número.":"Escolha o contato ao abrir o WhatsApp."}</p><pre style="white-space:pre-wrap;font:13px/1.45 inherit;background:var(--bg);border-radius:12px;padding:12px;margin:0 0 4px">${esc(resumoTexto())}</pre>
+  <a class="btn" style="display:block;text-align:center;text-decoration:none" href="https://wa.me/${ph}?text=${encodeURIComponent(resumoTexto())}" target="_blank" rel="noopener">ENVIAR NO WHATSAPP</a><button class="btn sec" data-x="copyRes">Copiar texto</button><p id="resmsg" class="mut" style="margin:8px 0 0"></p></div>`;
+}
+
+/* ---------- Produtos, ingredientes, backup ---------- */
+function prodCard(p){
+  const low=p.margin<minM(),ni=p.ings?p.ings.length:0;
+  return`<div class="card"${low?' style="border-color:var(--neg)"':""}><h2>${esc(p.name)}${low?'<span class="tag" style="background:var(--neg)">Margem baixa</span>':""}</h2><p class="mut" style="margin:0 0 8px">${esc(p.cat||"Sem categoria")} — ${DEF[p.plan]?DEF[p.plan].n:p.plan} — ${dt(p.date)}${ni?" — ficha com "+ni+(ni===1?" item":" itens"):""}</p>
+  <div class="row"><span>Custo</span><b>${BRL(p.cost)}</b></div><div class="row"><span>Preço recomendado</span><b>${BRL(p.price)}</b></div><div class="row"><span>Lucro desejado</span><b>${p.mode==="pct"?PC(p.desired):BRL(p.desired)}</b></div><div class="row"><span>Lucro efetivo</span><b class="${p.margin>=minM()?"pos":"neg"}">${BRL(p.profitReal)} (${PC(p.margin*100)})</b></div>
+  <div class="chips" style="margin-top:10px"><button class="sm" data-act="edit" data-v="${p.id}">Editar</button><button class="sm" data-act="dup" data-v="${p.id}">Duplicar</button><button class="sm red" data-act="del" data-v="${p.id}">${S.del===p.id?"Confirmar exclusão":"Excluir"}</button></div></div>`;
+}
+function ingSection(){
+  const ks=Object.keys(ING).sort(),used=k=>PRODS.filter(p=>p.ings&&p.ings.some(x=>x.n===k)).length;
+  let bt="";
+  if(S.batch){const b=S.batch;bt=`<div class="ok">${esc(b.n)} agora custa ${BRL(b.to)} por ${b.pq} ${b.pu}. ${b.ch.length?b.ch.length+(b.ch.length===1?" produto foi recalculado:":" produtos foram recalculados:"):"Nenhum produto usa esse ingrediente ainda."}</div>`+b.ch.map(c=>`<div class="row" style="align-items:flex-start"><span>${esc(c.n)}</span><span style="text-align:right"><b>${BRL(c.p0)} → ${BRL(c.p1)}</b><br><span class="${c.m0<minM()?"neg":"mut"}" style="font-size:12px">Se mantiver ${BRL(c.p0)}: lucro ${BRL(c.l0)} (${PC(c.m0*100)})</span></span></div>`).join("")}
+  return`<h1 style="margin-top:24px">Ingredientes</h1><p class="mut">Ao mudar o preço aqui, todos os produtos com ficha técnica que usam esse ingrediente são recalculados.</p><div class="card">`
+  +(ks.length?ks.map(k=>`<div class="row" style="align-items:center"><span>${esc(k)}<br><span class="mut" style="font-size:12px">Preço por ${packOf(ING[k]).q} ${packOf(ING[k]).u} · ${used(k)?"usado em "+used(k):"sem uso"}${used(k)?"":` · <a href="#" data-x="delReg" data-v="${esc(k)}" style="color:var(--neg)">excluir</a>`}</span></span><input type="text" inputmode="decimal" data-ing="${esc(k)}" value="${fmtIn(Math.round(packOf(ING[k]).pr*100)/100)}" style="width:110px;padding:8px;font-size:15px"></div>`).join(""):`<p class="mut" style="margin:0">Nenhum ingrediente cadastrado ainda. Eles aparecem aqui quando você monta a ficha técnica na calculadora.</p>`)
+  +bt+`<div class="grid2" style="margin-top:12px"><input type="text" placeholder="Nome" id="ni2"><input type="text" inputmode="decimal" placeholder="Preço pago (R$)" id="nv2"></div><div class="grid2" style="margin-top:8px"><input type="text" inputmode="decimal" placeholder="Peso da embalagem" id="nq2"><select id="nu2"><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="un">un</option></select></div><button class="btn sec" data-x="newIng">Adicionar ingrediente</button></div>`;
+}
+function backupSection(){
+  const lb=CFG.lastBk?`Último backup: ${dt(CFG.lastBk)}.`:"Você ainda não fez backup.";
+  return`<h1 style="margin-top:24px">Backup</h1><div class="card"><p class="mut" style="margin:0 0 8px">Salve os produtos, ingredientes e configurações em um arquivo. Assim você não perde nada se trocar de celular. ${lb}</p>
+  <button class="btn" data-x="expBk">Exportar arquivo de backup</button>
+  <label>Restaurar de um arquivo</label><input type="file" id="bkf" accept=".json,application/json" style="width:100%">
+  <details><summary>Copiar ou colar como texto</summary><textarea id="bk" readonly style="width:100%;height:90px;margin-top:8px;font:12px monospace;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px">${esc(bkData())}</textarea><button class="btn sec" data-x="copyBk">Copiar backup</button>
+  <textarea id="rs" placeholder="Cole aqui o texto do backup" style="width:100%;height:80px;margin-top:8px;font:12px monospace;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px"></textarea><button class="btn sec" data-x="restBk">Restaurar pelo texto</button></details><p id="bkmsg" class="mut" style="margin:8px 0 0"></p></div>`;
+}
+function vProds(){
+  let h=`<h1>Meus produtos</h1>`;
+  h+=PRODS.length?PRODS.map(prodCard).join(""):`<div class="empty card">Nenhum produto salvo ainda. Calcule um preço e toque em Salvar produto.</div>`;
+  return h+ingSection()+backupSection();
+}
+function setIng(n,price,qty,unit,gx){
+  const old=ING[n],u=UN[unit][0],p=price/(qty*UN[unit][1]);ING[n]={p,u,pq:qty,pu:unit};const g0=gx>0?gx:(old&&old.gx);if(g0>0)ING[n].gx=g0;sv("lucra_ings",ING);
+  const ch=[];
+  PRODS.forEach(pr=>{
+    if(!pr.ings||!pr.ings.some(x=>x.n===n))return;
+    const r=calc(FEES[pr.plan],{cost:"",ings:pr.ings,profit:String(pr.desired),mode:pr.mode,tax:pr.tax||"",other:pr.other||"",useM:!!pr.useM,orders:pr.orders||""});
+    if(r.err)return;
+    const l0=pr.price-r.cost-r.fixed-r.other-pr.price*(r.cp+r.pp+r.tax)/100;
+    ch.push({n:pr.name,p0:pr.price,p1:r.price,l0,m0:l0/pr.price});
+    Object.assign(pr,{cost:r.cost,price:r.price,profitReal:r.lucro,margin:r.margin});
+  });
+  sv("lucra_prods",PRODS);
+  return{n,to:price,pq:qty,pu:unit,u,ch,had:!!old};
+}
+const bkData=()=>JSON.stringify({v:2,app:"LucraDelivery",at:new Date().toISOString(),prods:PRODS,ings:ING,fixed:FIXED,cfg:CFG,fees:FEES,fdate:FDATE});
+const bmsg=t=>{const e=document.getElementById("bkmsg");if(e)e.textContent=t};
+function restore(txt){
+  const d=JSON.parse(txt);
+  if(!d||(d.v!==1&&d.v!==2)||!Array.isArray(d.prods))throw new Error("bad");
+  PRODS=d.prods;ING=d.ings||{};FIXED=nz(d.fixed);FEES=Object.assign(FEES,d.fees||{});FDATE=d.fdate||FDATE;
+  CFG=Object.assign({minM:15,round:true,ipo:1,sold:"",lastBk:""},d.cfg||{});norm();
+  sv("lucra_prods",PRODS);sv("lucra_ings",ING);sv("lucra_fixed",FIXED);sv("lucra_fees",FEES);sv("lucra_fees_date",FDATE);sCfg();
+}
+async function expBk(){
+  const txt=bkData(),name="lucradelivery-backup-"+tdy()+".json";
+  CFG.lastBk=tdy();sCfg();
+  try{const f=new File([txt],name,{type:"application/json"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Backup LucraDelivery"});render();bmsg("Backup pronto. Guarde o arquivo em um lugar seguro.");return}
+  }catch(e){if(e&&e.name==="AbortError")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);render();bmsg("Arquivo baixado. Guarde em um lugar seguro.");
+}
+const copyTxt=(t,done)=>{const f=()=>{const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy")}catch(e){}x.remove();done()};navigator.clipboard?navigator.clipboard.writeText(t).then(done,f):f()};
+
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-x]");if(!b)return;
+  const a=b.dataset.x,v=b.dataset.v;
+  if(a==="delReg")e.preventDefault();
+  if(a==="addIng"){
+    const n=(S.ni||"").trim(),q=num(S.nq),pr=(S.np||"").trim()===""?NaN:num(S.np);
+    const fail=t=>{S.ingErr=t;render()};
+    if(!n)return fail("Digite o nome do ingrediente.");
+    if(!(q>0))return fail("Digite a quantidade usada neste produto.");
+    const gxr=(S.npg||"").trim()===""?NaN:num(S.npg);if((S.npg||"").trim()!==""&&!(gxr>0))return fail("O peso precisa ser maior que zero.");const gxv=(gxr>0&&VOL[S.nu])?gxr*240/VOL[S.nu]:NaN;
+    if(!isNaN(pr)){if(pr<0)return fail("O preço não pode ser negativo.");const pq=(S.npq||"").trim()===""?1:num(S.npq);if(!(pq>0))return fail("Digite o peso da embalagem maior que zero.");const r=setIng(n,pr,pq,S.npu,gxv);if(r.had&&r.ch.length)S.batch=r}
+    else if(gxv>0&&ING[n]){ING[n].gx=gxv;sv("lucra_ings",ING)}
+    if(!ING[n])return fail("Esse ingrediente é novo. Informe o preço pago e o peso da embalagem.");
+    if(VOL[S.nu]){if(ING[n].u==="un")return fail(`"${esc(n)}" é contado por unidade. Use a quantidade em un.`);if(ING[n].u==="kg"&&!gxOf(n,ING[n])){S.askGx=true;return fail(`Quanto pesa 1 ${UL[S.nu]} de ${esc(n)}? Digite em gramas e toque em Adicionar de novo.`)}}
+    else if(UN[S.nu][0]!==ING[n].u)return fail(`"${esc(n)}" tem preço por ${BASEU[ING[n].u]}. Use a quantidade em ${OKU[ING[n].u]}.`);
+    S.ings.push({n,q,u:S.nu});S.ni="";S.nq="";S.np="";S.npq="";S.npg="";S.askGx=false;S.ingErr="";S.res=null;render();
+  }
+  else if(a==="fgset"){FEES[S.plan].deliv=nz(+v);FDATE=new Date().toISOString().slice(0,10);sv("lucra_fees",FEES);sv("lucra_fees_date",FDATE);S.res=null;render()}
+  else if(a==="delIng"){S.ings.splice(+v,1);S.res=null;render()}
+  else if(a==="newIng"){
+    const n=(document.getElementById("ni2").value||"").trim(),val=num(document.getElementById("nv2").value),u=document.getElementById("nu2").value,qv=document.getElementById("nq2").value.trim(),pq=qv===""?1:num(qv);
+    if(!n||isNaN(val)||val<0||!(pq>0)){alert("Digite o nome, o preço e o peso da embalagem.");return}
+    S.batch=setIng(n,val,pq,u);S.res=null;render();
+  }
+  else if(a==="delReg"){delete ING[v];sv("lucra_ings",ING);render()}
+  else if(a==="copyRes")copyTxt(resumoTexto(),()=>{const m=document.getElementById("resmsg");if(m)m.textContent="Texto copiado."});
+  else if(a==="copyBk"){const t=document.getElementById("bk");copyTxt(t.value,()=>bmsg("Backup copiado."))}
+  else if(a==="expBk")expBk();
+  else if(a==="restBk"){
+    if(!confirm("Isso substitui os dados atuais deste aparelho. Continuar?"))return;
+    try{restore(document.getElementById("rs").value.trim());render();bmsg("Backup restaurado.")}catch(err){bmsg("Esse texto não é um backup válido.")}
+  }
+});
+document.addEventListener("change",e=>{
+  const t=e.target,p=t.dataset.p;
+  if(p==="fixed"){const v=num(t.value);FIXED=(isNaN(v)||v<0)?0:v;sv("lucra_fixed",FIXED);render()}
+  else if(p==="ipo"||p==="sold"||p==="minM"){CFG[p]=t.value.trim();sCfg();render()}
+  else if(p==="disc"||p==="frete"||p==="cmb"||p==="cmbx"){S[p]=t.value;render()}
+  else if(t.dataset.cfg==="round"){CFG.round=t.checked;sCfg();S.res=null;render()}
+  else if(t.dataset.ing){const v=num(t.value),n=t.dataset.ing;if(!isNaN(v)&&v>=0&&ING[n]){const pk=packOf(ING[n]);S.batch=setIng(n,v,pk.q,pk.u);S.res=null;render()}}
+  else if(t.id==="bkf"&&t.files&&t.files[0]){
+    const fl=t.files[0];
+    fl.text().then(tx=>{
+      if(!confirm("Isso substitui os dados atuais deste aparelho. Continuar?")){t.value="";return}
+      try{restore(tx);render();bmsg("Backup restaurado.")}catch(err){bmsg("Esse arquivo não é um backup válido do LucraDelivery.")}
+    });
+  }
+});
 let PAYMSG="";
 async function pagar(plan){
  PAYMSG="";
@@ -376,13 +649,26 @@ document.addEventListener("click",async e=>{
    await SB.from("profiles").update(up).eq("id",v);await loadAdm();render()}
  }catch(err){bad(em(err.message||"erro"))}finally{BUSY=false}
 });
-function boot(){
- $("#v").innerHTML='<p class="mut">Carregando…</p>';
- try{SB=supabase.createClient(SBU,SBK)}catch(e){SB=null}
- if(!SB){render();return}
- SB.auth.getSession().then(r=>setUser(r.data&&r.data.session)).catch(()=>render());
+async function boot(){
+  try{
+    SB=supabase.createClient(SBU,SBK,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    const r=await SB.auth.getSession();
+    await setUser(r.data&&r.data.session);
+    SB.auth.onAuthStateChange((ev)=>{if(ev==="SIGNED_OUT"){USER=null;PROF=null;ADM=[];render()}});
+  }catch(e){SB=null;render()}
 }
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&SB&&USER&&!act(PROF)){loadProf().then(render)}});
+/* ---------- campos de dinheiro: ao sair do campo vira R$ 0,00 ---------- */
+const MONEY='[data-s="cost"],[data-s="other"],[data-s="np"],[data-ing],#nv2,[data-p="frete"],[data-p="fixed"],[data-p="cmb"],[data-p="cmbx"],[data-fk][data-ff="fixed"],[data-fk][data-ff="deliv"],[data-fk][data-ff="month"]';
+const isMoney=el=>!!(el&&el.matches&&(el.matches(MONEY)||(el.matches('[data-s="profit"]')&&S.mode==="brl")));
+const moneyShow=el=>{if(!isMoney(el)||el===document.activeElement)return;const v=num(el.value);if(el.value.trim()!==""&&isFinite(v)&&v>=0)el.value=BRL(v)};
+const moneyEdit=el=>{if(!isMoney(el))return;const v=num(el.value);if(el.value.trim()!==""&&isFinite(v))el.value=String(v).replace(".",",")};
+const moneyAll=()=>document.querySelectorAll("#v input").forEach(moneyShow);
+document.addEventListener("focusin",e=>moneyEdit(e.target));
+document.addEventListener("focusout",e=>moneyShow(e.target));
+try{new MutationObserver(moneyAll).observe(document.getElementById("v"),{childList:true,subtree:true})}catch(e){}
 boot();
+moneyAll();
 </script>
 </body>
 </html>
