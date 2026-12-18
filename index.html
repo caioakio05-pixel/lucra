@@ -61,6 +61,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
 #splash i{width:28px;height:28px;border:3px solid rgba(255,255,255,.25);border-top-color:#3ddc84;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .empty{text-align:center;padding:26px 10px;color:var(--mut)}
+a.btn{display:block;text-align:center;text-decoration:none}a.sm{display:inline-block;text-decoration:none}
 .inst{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,var(--g),var(--pos));color:var(--on);border-radius:16px;padding:14px 16px;margin:14px 0;box-shadow:0 6px 18px rgba(20,164,77,.35);animation:pulse 2.4s ease-in-out infinite}
 .inst b{display:block;font-size:15px}.inst small{display:block;opacity:.9;font-size:12px;font-weight:500;margin-top:2px}
 .instb{font:inherit;font-weight:800;font-size:14px;background:var(--on);color:var(--g);border:0;border-radius:12px;padding:11px 16px;cursor:pointer;white-space:nowrap}
@@ -658,6 +659,18 @@ document.addEventListener("click",async e=>{
    await SB.from("profiles").update(up).eq("id",v);await loadAdm();render()}
  }catch(err){bad(em(err.message||"erro"))}finally{BUSY=false}
 });
+/* ---------- suporte (só aparece depois do pagamento) ---------- */
+const SUP_PH="11939342495",SUP_EM="lucradelivery.app@gmail.com";
+const supMsg=()=>"Olá! Preciso de ajuda com o LucraDelivery."+(USER&&USER.email?" Meu e-mail de cadastro: "+USER.email:"");
+const supWa=()=>"https://wa.me/55"+SUP_PH+"?text="+encodeURIComponent(supMsg());
+const supMail=()=>"mailto:"+SUP_EM+"?subject="+encodeURIComponent("Suporte LucraDelivery")+"&body="+encodeURIComponent(supMsg());
+const supBox=()=>`<div class="chips" style="justify-content:center;margin-top:12px"><a class="sm" href="${supWa()}" target="_blank" rel="noopener">💬 WhatsApp ${fmtPh(SUP_PH)}</a><a class="sm" href="${supMail()}">✉️ E-mail</a></div>`;
+function vSup(){return `<h1>Suporte</h1><p class="mut">Dúvida, problema com pagamento ou sugestão? Fale com a gente.</p>`
+  +`<div class="card"><h2>WhatsApp</h2><p class="mut" style="margin:0 0 4px">${fmtPh(SUP_PH)}</p><a class="btn" href="${supWa()}" target="_blank" rel="noopener">CHAMAR NO WHATSAPP</a></div>`
+  +`<div class="card"><h2>E-mail</h2><p class="mut" style="margin:0 0 4px">${SUP_EM}</p><a class="btn sec" href="${supMail()}">ENVIAR E-MAIL</a></div>`
+  +`<p class="mut" style="font-size:13px">Ao chamar, já levamos o e-mail da sua conta na mensagem para agilizar o atendimento.</p>`}
+TABS.push(["sup","Suporte"]);VIEWS.sup=vSup;
+
 /* ---------- instalar na tela inicial ---------- */
 const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 const IS_AND=/android/i.test(navigator.userAgent);
@@ -673,7 +686,7 @@ function instModal(){
   const one=!!DEFER;
   return `<div class="ovl"><div class="sheet"><h1 style="margin:0 0 6px">Acesso liberado! 🎉</h1><p class="mut" style="margin:0 0 12px">Instale o LucraDelivery no seu celular para abrir com 1 toque, como qualquer app.</p>`
    +(one?`<button class="btn" data-inst="go" style="margin-top:4px">INSTALAR O APP</button>`:instSteps().map((s,i)=>`<div class="stp"><i>${i+1}</i><span>${s}</span></div>`).join("")+(IS_IOS?`<p class="mut" style="font-size:13px;margin:8px 0 0">No iPhone isso só funciona no Safari.</p>`:""))
-   +`<button class="btn sec" data-inst="close">${one?"Agora não":"Entendi"}</button><p class="mut" style="font-size:13px;margin:10px 0 0;text-align:center">Você pode instalar depois pelo botão verde no topo do app.</p></div></div>`;
+   +`<button class="btn sec" data-inst="close">${one?"Agora não":"Entendi"}</button><p class="mut" style="font-size:13px;margin:10px 0 0;text-align:center">Você pode instalar depois pelo botão verde no topo do app.</p><p class="mut" style="font-size:13px;margin:14px 0 0;text-align:center">Precisa de ajuda?</p>${supBox()}</div></div>`;
 }
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-inst]");if(!b)return;const a=b.dataset.inst;
