@@ -61,6 +61,14 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
 #splash i{width:28px;height:28px;border:3px solid rgba(255,255,255,.25);border-top-color:#3ddc84;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .empty{text-align:center;padding:26px 10px;color:var(--mut)}
+.inst{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(135deg,var(--g),var(--pos));color:var(--on);border-radius:16px;padding:14px 16px;margin:14px 0;box-shadow:0 6px 18px rgba(20,164,77,.35);animation:pulse 2.4s ease-in-out infinite}
+.inst b{display:block;font-size:15px}.inst small{display:block;opacity:.9;font-size:12px;font-weight:500;margin-top:2px}
+.instb{font:inherit;font-weight:800;font-size:14px;background:var(--on);color:var(--g);border:0;border-radius:12px;padding:11px 16px;cursor:pointer;white-space:nowrap}
+@keyframes pulse{50%{transform:scale(1.015)}}
+@media (prefers-reduced-motion:reduce){.inst{animation:none}}
+.ovl{position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}
+.ovl .sheet{background:var(--card);border-radius:22px;padding:22px 18px calc(18px + env(safe-area-inset-bottom,0px));width:100%;max-width:520px}
+.stp{display:flex;gap:12px;align-items:flex-start;padding:8px 0;font-size:15px}.stp i{font-style:normal;background:var(--soft);color:var(--g);border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex:none}
 </style>
 </head>
 <body>
@@ -200,7 +208,7 @@ function vFees(){
 const TABS=[["calc","Calcular"],["cmp","Comparar"],["dash","Painel"],["prods","Produtos"],["fees","Taxas"]];
 const VIEWS={calc:vCalc,cmp:vCmp,dash:vDash,prods:vProds,fees:vFees};
 function renderApp(){
-  $("#v").innerHTML=banner()+(tab==="calc"||tab==="dash"?lowAlert():"")+VIEWS[tab]();
+  $("#v").innerHTML=instModal()+instBar()+banner()+(tab==="calc"||tab==="dash"?lowAlert():"")+VIEWS[tab]();
   $("#nav").innerHTML=(PROF&&PROF.is_admin?TABS.concat([["adm","Admin"]]):TABS).map(t=>`<button class="${t[0]===tab?"on":""}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join("");
 }
 function go(t){tab=t;S.batch=null;render();window.scrollTo(0,0)}
@@ -580,6 +588,7 @@ function render(){
  if(!USER){$("#nav").innerHTML="";$("#v").innerHTML=vAuth();return}
  if(!act(PROF)){$("#nav").innerHTML="";$("#v").innerHTML=vWait();return}
  if(tab==="adm"&&!PROF.is_admin)tab="calc";
+ if(!ld("lucra_inst_seen",false)&&canInstall()){sv("lucra_inst_seen",true);INSTM=true}
  renderApp();
 }
 document.addEventListener("click",async e=>{
@@ -649,6 +658,31 @@ document.addEventListener("click",async e=>{
    await SB.from("profiles").update(up).eq("id",v);await loadAdm();render()}
  }catch(err){bad(em(err.message||"erro"))}finally{BUSY=false}
 });
+/* ---------- instalar na tela inicial ---------- */
+const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const IS_AND=/android/i.test(navigator.userAgent);
+let DEFER=null,INSTM=false;
+const standalone=()=>{try{return matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){return false}};
+const canInstall=()=>!standalone()&&!ld("lucra_inst_done",false)&&!!(DEFER||IS_IOS||IS_AND);
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();DEFER=e;if(USER&&act(PROF))render()});
+window.addEventListener("appinstalled",()=>{sv("lucra_inst_done",true);DEFER=null;INSTM=false;if(USER)render()});
+const instSteps=()=>IS_IOS?["Toque em <b>Compartilhar</b> (o quadrado com uma seta para cima, na barra do Safari).","Role a lista e toque em <b>Adicionar à Tela de Início</b>.","Toque em <b>Adicionar</b>. Pronto!"]:["Toque nos <b>três pontinhos ⋮</b> no canto do navegador.","Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.","Confirme. Pronto!"];
+function instBar(){return canInstall()?`<div class="inst"><div><b>📲 Instalar o app no celular</b><small>Abre direto da tela inicial, sem digitar o endereço.</small></div><button class="instb" data-inst="go">Instalar</button></div>`:""}
+function instModal(){
+  if(!INSTM||!canInstall())return "";
+  const one=!!DEFER;
+  return `<div class="ovl"><div class="sheet"><h1 style="margin:0 0 6px">Acesso liberado! 🎉</h1><p class="mut" style="margin:0 0 12px">Instale o LucraDelivery no seu celular para abrir com 1 toque, como qualquer app.</p>`
+   +(one?`<button class="btn" data-inst="go" style="margin-top:4px">INSTALAR O APP</button>`:instSteps().map((s,i)=>`<div class="stp"><i>${i+1}</i><span>${s}</span></div>`).join("")+(IS_IOS?`<p class="mut" style="font-size:13px;margin:8px 0 0">No iPhone isso só funciona no Safari.</p>`:""))
+   +`<button class="btn sec" data-inst="close">${one?"Agora não":"Entendi"}</button><p class="mut" style="font-size:13px;margin:10px 0 0;text-align:center">Você pode instalar depois pelo botão verde no topo do app.</p></div></div>`;
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-inst]");if(!b)return;const a=b.dataset.inst;
+  if(a==="go"){
+    if(DEFER){const d=DEFER;DEFER=null;try{d.prompt();const c=await d.userChoice;if(c&&c.outcome==="accepted")sv("lucra_inst_done",true)}catch(x){}INSTM=false;render()}
+    else{INSTM=true;render()}
+  }else if(a==="close"){INSTM=false;render()}
+});
+
 async function boot(){
   try{
     SB=supabase.createClient(SBU,SBK,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
