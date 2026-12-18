@@ -19,7 +19,7 @@ h2{font-size:17px;margin:0 0 10px;font-weight:700}
 p{margin:0 0 12px}.mut{color:var(--mut);font-size:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
 label{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
-input[type=text],select{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input[type=text],input[type=password],select{width:100%;font:inherit;font-size:17px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
 input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--g);outline-offset:1px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{font:inherit;font-weight:700;font-size:14px;padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
@@ -45,12 +45,14 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px
 nav button{flex:1;font:inherit;font-size:12px;font-weight:700;background:none;border:0;color:var(--mut);padding:8px 2px;cursor:pointer;border-radius:10px}
 nav button.on{color:var(--g);background:var(--soft)}
 .hb{height:8px;border-radius:5px;background:var(--pos);margin-top:4px}
+.ok{background:var(--soft);color:var(--g);border-radius:12px;padding:12px;margin-top:12px;font-size:14px;font-weight:700}
 .empty{text-align:center;padding:26px 10px;color:var(--mut)}
 </style>
 </head>
 <body>
 <main id="v"></main>
 <nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const BRL=v=>"R$ "+v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -176,14 +178,14 @@ function vProds(){
 }
 
 function vFees(){
-  return`<h1>Taxas</h1><p class="mut">Atualizadas em ${dt(FDATE)}. São referências e podem variar por contrato, região e promoção. Edite qualquer valor para refletir o seu contrato.</p>`+KEYS.map(k=>`<div class="card"><h2>${DEF[k].n}</h2><p class="mut" style="margin:0 0 4px">${DEF[k].note}</p>${feeEd(k)}</div>`).join("");
+  return`<h1>Taxas</h1>${acct()}<p class="mut">Atualizadas em ${dt(FDATE)}. São referências e podem variar por contrato, região e promoção. Edite qualquer valor para refletir o seu contrato.</p>`+KEYS.map(k=>`<div class="card"><h2>${DEF[k].n}</h2><p class="mut" style="margin:0 0 4px">${DEF[k].note}</p>${feeEd(k)}</div>`).join("");
 }
 
 const TABS=[["calc","Calcular"],["cmp","Comparar"],["dash","Painel"],["prods","Produtos"],["fees","Taxas"]];
 const VIEWS={calc:vCalc,cmp:vCmp,dash:vDash,prods:vProds,fees:vFees};
-function render(){
+function renderApp(){
   $("#v").innerHTML=VIEWS[tab]();
-  $("#nav").innerHTML=TABS.map(t=>`<button class="${t[0]===tab?"on":""}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join("");
+  $("#nav").innerHTML=(PROF&&PROF.is_admin?TABS.concat([["adm","Admin"]]):TABS).map(t=>`<button class="${t[0]===tab?"on":""}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join("");
 }
 function go(t){tab=t;render();window.scrollTo(0,0)}
 
@@ -213,7 +215,67 @@ document.addEventListener("change",e=>{
   else if(t.dataset.fk){const v=t.value.trim()===""?null:num(t.value);FEES[t.dataset.fk][t.dataset.ff]=(v!=null&&(isNaN(v)||v<0))?null:v;
     FDATE=new Date().toISOString().slice(0,10);sv("lucra_fees",FEES);sv("lucra_fees_date",FDATE);S.res=null;render()}
 });
-render();
+/* ===== LOGIN (Supabase) ===== */
+const SBU="https://nwfycrhtdoihmqehcfpw.supabase.co",SBK="sb_publishable_gBBykZvv6OmWbe89pizUjw_Awr35Lxr";
+let SB=null,USER=null,PROF=null,AM="in",AMSG="",AEM="",ADM=[],BUSY=false;
+const tdy=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const act=p=>!!(p&&p.approved&&(!p.expires_at||p.expires_at>=tdy()));
+const ERR={"Invalid login credentials":"E-mail ou senha incorretos.","Email not confirmed":"Confirme seu e-mail pelo link que enviamos e depois entre.","User already registered":"Este e-mail já tem conta. Toque em Já tenho conta."};
+const em=m=>ERR[m]||"Algo deu errado: "+m;
+function acct(){return USER?`<div class="card"><p class="mut" style="margin:0">Conta: ${esc(USER.email)}${PROF&&PROF.expires_at?" — acesso até "+dt(PROF.expires_at):""}</p><button class="sm" data-auth="out" style="margin-top:10px">Sair</button></div>`:""}
+function vAuth(){
+ if(AM==="rec")return `<h1>Nova senha</h1><div class="card"><label style="margin-top:0">Nova senha (mínimo 8 caracteres)</label><input type="password" id="pw" autocomplete="new-password">${AMSG?`<div class="err">${AMSG.replace(/^!/,"")}</div>`:""}<button class="btn" data-auth="newpw">SALVAR SENHA</button></div>`;
+ const up=AM==="up";
+ return `<h1>LucraDelivery</h1><p class="mut">${up?"Crie sua conta":"Entre na sua conta"}</p><div class="card"><label style="margin-top:0">E-mail</label><input type="text" id="em" inputmode="email" autocapitalize="none" autocomplete="email" value="${esc(AEM)}"><label>Senha</label><input type="password" id="pw" autocomplete="${up?"new-password":"current-password"}">${AMSG?`<div class="${AMSG[0]==="!"?"err":"ok"}">${AMSG.replace(/^!/,"")}</div>`:""}<button class="btn" data-auth="${up?"signup":"login"}">${up?"CRIAR CONTA":"ENTRAR"}</button><button class="btn sec" data-auth="mode">${up?"Já tenho conta":"Criar conta"}</button>${up?"":`<button class="sm" style="margin-top:12px" data-auth="forgot">Esqueci minha senha</button>`}</div>`;
+}
+function vWait(){const ex=PROF&&PROF.approved&&PROF.expires_at&&PROF.expires_at<tdy();
+ return `<h1>${ex?"Seu acesso venceu":"Aguardando liberação"}</h1><div class="card"><p>${ex?"Seu acesso terminou em "+dt(PROF.expires_at)+". Fale com o administrador para renovar.":"Sua conta foi criada. Assim que o pagamento for confirmado, o acesso é liberado."}</p><button class="btn" data-auth="reload">JÁ FOI LIBERADO? ATUALIZAR</button></div>`+acct()}
+function vAdm(){return `<h1>Administração</h1><p class="mut">Libere ou bloqueie o acesso dos clientes.</p>`+(ADM.length?ADM.map(p=>{const me=USER&&p.id===USER.id,st=act(p)?'<b class="pos">Ativo</b>':(p.approved?'<b class="neg">Vencido</b>':'<b class="neg">Bloqueado</b>');
+ return `<div class="card"><h2>${esc(p.email||"sem e-mail")}</h2><div class="row"><span>Situação</span>${st}</div><div class="row"><span>Vencimento</span><b>${p.expires_at?dt(p.expires_at):"Sem prazo"}</b></div>${me?"":`<div class="chips" style="margin-top:10px"><button class="sm" data-auth="plus" data-v="${p.id}">+30 dias</button><button class="sm" data-auth="free" data-v="${p.id}">Sem prazo</button><button class="sm red" data-auth="block" data-v="${p.id}">Bloquear</button></div>`}</div>`}).join(""):'<div class="empty card">Nenhum cliente cadastrado ainda.</div>')+`<button class="btn sec" data-auth="reload">Atualizar lista</button>`+acct()}
+VIEWS.adm=vAdm;
+async function loadProf(){try{const r=await SB.from("profiles").select("*").eq("id",USER.id).maybeSingle();if(r.error)throw r.error;PROF=r.data;sv("lucra_prof",PROF)}catch(e){const c=ld("lucra_prof",null);PROF=c&&c.id===USER.id?c:null}}
+async function loadAdm(){try{const r=await SB.from("profiles").select("*").order("created_at",{ascending:false});if(!r.error)ADM=r.data||[]}catch(e){}}
+async function setUser(s){USER=s?s.user:null;PROF=null;if(USER){await loadProf();if(PROF&&PROF.is_admin)await loadAdm()}render()}
+function render(){
+ if(!SB){$("#nav").innerHTML="";$("#v").innerHTML='<h1>LucraDelivery</h1><div class="err">Não foi possível conectar. Verifique a internet e recarregue a página.</div>';return}
+ if(!USER||AM==="rec"){$("#nav").innerHTML="";$("#v").innerHTML=vAuth();return}
+ if(!act(PROF)){$("#nav").innerHTML="";$("#v").innerHTML=vWait();return}
+ if(tab==="adm"&&!PROF.is_admin)tab="calc";
+ renderApp();
+}
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-auth]");if(!b||BUSY)return;const a=b.dataset.auth,v=b.dataset.v;
+ const val=id=>{const x=document.getElementById(id);return x?x.value.trim():""};
+ BUSY=true;
+ try{
+  if(a==="mode"){AEM=val("em");AM=AM==="in"?"up":"in";AMSG="";render()}
+  else if(a==="login"||a==="signup"||a==="forgot"){
+   const email=val("em"),pw=val("pw");AEM=email;
+   if(!/^\S+@\S+\.\S+$/.test(email)){AMSG="!Digite um e-mail válido.";render();return}
+   if(a==="forgot"){await SB.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});AMSG="Se esse e-mail tiver conta, enviamos um link para criar uma nova senha.";render();return}
+   if(pw.length<8){AMSG="!A senha precisa ter pelo menos 8 caracteres.";render();return}
+   if(a==="login"){const r=await SB.auth.signInWithPassword({email,password:pw});if(r.error){AMSG="!"+em(r.error.message);render()}else{AMSG="";await setUser(r.data.session)}}
+   else{const r=await SB.auth.signUp({email,password:pw});if(r.error){AMSG="!"+em(r.error.message);render()}else if(r.data.session){AMSG="";await setUser(r.data.session)}else{AM="in";AMSG="Conta criada! Enviamos um link de confirmação para o seu e-mail. Confirme e depois entre.";render()}}
+  }
+  else if(a==="newpw"){const pw=val("pw");if(pw.length<8){AMSG="!A senha precisa ter pelo menos 8 caracteres.";render();return}
+   const r=await SB.auth.updateUser({password:pw});if(r.error){AMSG="!"+em(r.error.message);render()}else{AM="in";AMSG="";const s=await SB.auth.getSession();await setUser(s.data.session)}}
+  else if(a==="out"){await SB.auth.signOut();USER=null;PROF=null;ADM=[];sv("lucra_prof",null);AM="in";AMSG="";tab="calc";render()}
+  else if(a==="reload"){await loadProf();if(PROF&&PROF.is_admin)await loadAdm();render()}
+  else if(a==="plus"||a==="free"||a==="block"){
+   const p=ADM.find(x=>x.id===v);let up={};
+   if(a==="plus"){const base=p&&p.expires_at&&p.expires_at>tdy()?p.expires_at:tdy();const d=new Date(base+"T12:00:00");d.setDate(d.getDate()+30);up={approved:true,expires_at:d.toISOString().slice(0,10)}}
+   else if(a==="free")up={approved:true,expires_at:null};else up={approved:false};
+   await SB.from("profiles").update(up).eq("id",v);await loadAdm();render()}
+ }catch(err){AMSG="!"+em(err.message||"erro");render()}finally{BUSY=false}
+});
+function boot(){
+ $("#v").innerHTML='<p class="mut">Carregando…</p>';
+ try{SB=supabase.createClient(SBU,SBK)}catch(e){SB=null}
+ if(!SB){render();return}
+ SB.auth.onAuthStateChange((ev,s)=>{if(ev==="PASSWORD_RECOVERY"){AM="rec";USER=s?s.user:null;render()}});
+ SB.auth.getSession().then(r=>setUser(r.data&&r.data.session)).catch(()=>render());
+}
+boot();
 </script>
 </body>
 </html>
