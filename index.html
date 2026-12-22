@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0a3d2a">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0a3d2a" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1510" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="LucraDelivery">
@@ -161,6 +163,8 @@ nav button svg{display:block;width:21px;height:21px;margin:0 auto 3px;fill:none;
 .au-top{grid-area:top}.au-mid{grid-area:mid;display:flex;flex-direction:column;justify-content:center;padding-top:0}.au-bot{grid-area:bot}
 .au-rc{grid-area:rc;align-self:center;justify-self:center;width:300px;margin:0;font-size:14px}
 .au-mid h1{font-size:56px}.au.f .au-mid h1{font-size:34px}}
+/* telas verdes (abertura, login, aviso de girar) mais escuras no modo escuro do celular */
+@media (prefers-color-scheme:dark){#splash,#rot,.au{background:#06251a}.au-art{filter:brightness(.6)}}
 </style>
 <!-- Meta Pixel Code -->
 <script>
